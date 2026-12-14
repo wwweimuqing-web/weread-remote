@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WeRead Remote · 摄像头权限授权</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0b1120;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    }
+    .panel {
+      width: min(440px, 90vw);
+      background: #111827;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    h1 { margin: 0; font-size: 18px; }
+    p { margin: 0; color: #94a3b8; font-size: 13px; line-height: 1.6; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      background: #2dd4bf;
+      color: #042f2e;
+      cursor: pointer;
+    }
+    .status {
+      font-size: 13px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #94a3b8;
+    }
+    .ok { color: #2dd4bf; }
+    .err { color: #f87171; }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <h1>摄像头隔空翻页 · 一次性授权</h1>
+    <p>
+      由于 Chrome 安全策略不允许直接在网页内嵌浮窗中首次弹窗申请摄像头权限，请点击下方按钮完成一次授权。
+      授权后所有画面仅在本地浏览器处理，不上传任何数据。
+    </p>
+    <button id="grantBtn" type="button">允许使用摄像头</button>
+    <div id="statusBox" class="status">等待授权...</div>
+  </main>
+  <script type="module" src="permissions.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WeRead Camera Widget</title>
+  <link rel="stylesheet" href="camera-widget.css" />
+</head>
+<body>
+  <div id="miniDot" class="mini-dot hidden" title="展开摄像头识别窗">
+    <span class="mini-pulse"></span>
+  </div>
+
+  <div id="expandedBox" class="widget">
+    <div class="toolbar">
+      <span id="fsmBadge" class="fsm-badge">加载视觉模型中...</span>
+      <div class="toolbar-actions">
+        <button id="collapseBtn" type="button" title="折叠为状态点（保持后台识别）">－</button>
+        <button id="closeBtn" type="button" title="关闭摄像头识别">×</button>
+      </div>
+    </div>
+
+    <div class="preview-wrap">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <canvas id="overlayCanvas"></canvas>
+      <div id="camHint" class="cam-overlay">正在初始化本地 AI 模型...</div>
+    </div>
+
+    <div class="controls">
+      <button id="calibrateBtn" class="btn-cal" type="button">校准歪头零点</button>
+      <button id="testPrevBtn" class="btn-sim" type="button">← 上一页</button>
+      <button id="testNextBtn" class="btn-sim" type="button">下一页 →</button>
+    </div>
+  </div>
+
+  <script type="module" src="camera-widget.js"></script>
+</body>
+</html>

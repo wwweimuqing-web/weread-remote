@@ -1,0 +1,84 @@
+{
+  "manifest_version": 3,
+  "name": "WeRead Remote · 微信读书与网页小说免手触遥控",
+  "version": "0.2.1",
+  "description": "在电脑上看微信读书或网页小说时，通过手机扫码遥控、蓝牙耳机媒体键与省电 AI 摄像头微动作远程翻页。",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "tabs",
+    "offscreen",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://weread.qq.com/*",
+    "https://*.qidian.com/*",
+    "https://*.jjwxc.net/*",
+    "https://*.fanqienovel.com/*",
+    "https://*.zongheng.com/*",
+    "https://archiveofourown.org/*",
+    "https://*.zhihu.com/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+  "action": {
+    "default_title": "打开 WeRead Remote 控制面板",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://weread.qq.com/*",
+        "https://*.qidian.com/*",
+        "https://*.jjwxc.net/*",
+        "https://*.fanqienovel.com/*",
+        "https://*.zongheng.com/*",
+        "https://archiveofourown.org/*",
+        "https://*.zhihu.com/*"
+      ],
+      "js": [
+        "content/weread-controller.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "pages/*",
+        "shared/*",
+        "vendor/mediapipe/*",
+        "vendor/mediapipe/wasm/*",
+        "vendor/mediapipe/models/*"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' data: blob: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* wss://*.emqx.io:8084 wss://broker.hivemq.com:8884;"
+  }
+}

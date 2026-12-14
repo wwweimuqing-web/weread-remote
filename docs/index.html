@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WeRead 无线遥控器</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --border: rgba(45, 212, 191, 0.16);
+      --text: #cbd5e1;
+      --muted: #64748b;
+      --accent: #2dd4bf;
+      --warn: #fbbf24;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    .layout {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      padding: 10px 12px 16px;
+      gap: 10px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 4px 4px;
+    }
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    #statusText {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+      flex-shrink: 0;
+    }
+    .dot.ok {
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .dot.wait {
+      background: var(--warn);
+    }
+    .shake-btn {
+      background: #090d16;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .shake-btn.active {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .pad {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 10px;
+    }
+    .zone {
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: #030712;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #64748b;
+      transition: background 90ms ease, border-color 90ms ease;
+    }
+    .zone-prev {
+      flex: 35;
+    }
+    .zone-next {
+      flex: 65;
+    }
+    .zone.flash {
+      background: rgba(45, 212, 191, 0.1);
+      border-color: rgba(45, 212, 191, 0.5);
+      color: var(--accent);
+    }
+    .zone-title {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 1px;
+    }
+    .zone-sub {
+      font-size: 11px;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="layout" data-remote-ready="true">
+    <header class="topbar">
+      <div class="status-group">
+        <span id="wsDot" class="dot"></span>
+        <span id="statusText">连接中...</span>
+      </div>
+      <button id="shakeToggle" class="shake-btn" type="button">摇一摇翻页：关</button>
+    </header>
+
+    <main id="pad" class="pad">
+      <button id="prevZone" class="zone zone-prev" type="button">
+        <span class="zone-title">← 上一页</span>
+        <span class="zone-sub">点击上半区 或 向右滑动</span>
+      </button>
+      <button id="nextZone" class="zone zone-next" type="button">
+        <span class="zone-title">下一页 →</span>
+        <span class="zone-sub">点击下半区 或 向左滑动</span>
+      </button>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(location.search);
+      const roomId = (params.get('room') || '').trim();
+      const wsDot = document.getElementById('wsDot');
+      const statusText = document.getElementById('statusText');
+      const prevZone = document.getElementById('prevZone');
+      const nextZone = document.getElementById('nextZone');
+      const shakeToggle = document.getElementById('shakeToggle');
+      const pad = document.getElementById('pad');
+
+      if (!roomId) {
+        wsDot.className = 'dot wait';
+        statusText.textContent = '请先扫描电脑插件中的二维码打开';
+      }
+
+      const forcedMode = params.get('mode');
+      const isLanHost =
+        forcedMode === 'lan' ||
+        (forcedMode !== 'cloud' && location.protocol === 'http:' && location.port === '8787');
+
+      const clientId = 'm_' + Math.random().toString(36).slice(2, 10);
+      const BROKERS = [
+        'wss://broker-cn.emqx.io:8084/mqtt',
+        'wss://broker.emqx.io:8084/mqtt',
+        'wss://broker.hivemq.com:8884/mqtt'
+      ];
+
+      let wakeLock = null;
+      let shakeEnabled = false;
+      let lastShakeAt = 0;
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let suppressClickUntil = 0;
+
+      // Embedded lightweight MQTT v3.1.1 over WSS client for serverless GitHub Pages
+      const enc = new TextEncoder();
+      const dec = new TextDecoder();
+
+      function encodeVarLen(len) {
+        const out = [];
+        let v = len;
+        do {
+          let d = v % 128;
+          v = Math.floor(v / 128);
+          if (v > 0) d |= 0x80;
+          out.push(d);
+        } while (v > 0);
+        return out;
+      }
+
+      function encodeStr(str) {
+        const raw = enc.encode(str);
+        return [(raw.length >> 8) & 0xff, raw.length & 0xff, ...raw];
+      }
+
+      function concatBytes(arrs) {
+        const len = arrs.reduce((s, a) => s + a.length, 0);
+        const out = new Uint8Array(len);
+        let p = 0;
+        for (const a of arrs) {
+          out.set(a, p);
+          p += a.length;
+        }
+        return out;
+      }
+
+      function mqttConnectPkt(cid) {
+        const body = new Uint8Array([
+          0x00, 0x04, 0x4d, 0x51, 0x54, 0x54,
+          0x04, 0x02, 0x00, 30,
+          ...encodeStr(cid)
+        ]);
+        return concatBytes([new Uint8Array([0x10, ...encodeVarLen(body.length)]), body]);
+      }
+
+      function mqttSubPkt(topic, pid) {
+        const body = new Uint8Array([(pid >> 8) & 0xff, pid & 0xff, ...encodeStr(topic), 0x00]);
+        return concatBytes([new Uint8Array([0x82, ...encodeVarLen(body.length)]), body]);
+      }
+
+      function mqttPubPkt(topic, jsonObj) {
+        const t = encodeStr(topic);
+        const p = enc.encode(JSON.stringify(jsonObj));
+        const body = new Uint8Array(t.length + p.length);
+        body.set(t, 0);
+        body.set(p, t.length);
+        return concatBytes([new Uint8Array([0x30, ...encodeVarLen(body.length)]), body]);
+      }
+
+      function parseMqtt(buf) {
+        const packets = [];
+        let off = 0;
+        while (off + 2 <= buf.length) {
+          const b0 = buf[off];
+          const type = b0 >> 4;
+          const flags = b0 & 0x0f;
+          let mul = 1;
+          let rem = 0;
+          let lb = 0;
+          let done = false;
+          while (off + 1 + lb < buf.length) {
+            const c = buf[off + 1 + lb];
+            rem += (c & 0x7f) * mul;
+            lb += 1;
+            if ((c & 0x80) === 0) {
+              done = true;
+              break;
+            }
+            mul *= 128;
+          }
+          if (!done || off + 1 + lb + rem > buf.length) break;
+          const body = buf.subarray(off + 1 + lb, off + 1 + lb + rem);
+          if (type === 2 && body.length >= 2) {
+            packets.push({ type: 'CONNACK', rc: body[1] });
+          } else if (type === 3 && body.length >= 2) {
+            const tl = (body[0] << 8) | body[1];
+            let idx = 2 + tl;
+            const topic = dec.decode(body.subarray(2, idx));
+            if (((flags >> 1) & 0x03) > 0) idx += 2;
+            packets.push({ type: 'PUBLISH', topic, message: dec.decode(body.subarray(idx)) });
+          }
+          off += 1 + lb + rem;
+        }
+        return { packets, rest: buf.subarray(off) };
+      }
+
+      let activeTransport = null;
+
+      function startLanTransport() {
+        const effectiveRoom = roomId || 'weread';
+        let ws = null;
+        function connect() {
+          const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+          ws = new WebSocket(`${proto}//${location.host}/ws?role=remote&room=${encodeURIComponent(effectiveRoom)}`);
+          ws.addEventListener('open', () => {
+            wsDot.className = 'dot ok';
+            statusText.textContent = `局域网已连 · ${effectiveRoom}`;
+          });
+          ws.addEventListener('message', (event) => {
+            try {
+              const msg = JSON.parse(event.data);
+              if (msg.type === 'ROOM_STATE') {
+                wsDot.className = msg.hostConnected ? 'dot ok' : 'dot wait';
+                statusText.textContent = msg.hostConnected
+                  ? `已连电脑 · 局域网`
+                  : `局域网在线（等待电脑插件）`;
+              }
+            } catch {}
+          });
+          ws.addEventListener('close', () => {
+            wsDot.className = 'dot';
+            statusText.textContent = '连接断开，重连中...';
+            setTimeout(connect, 1800);
+          });
+        }
+        connect();
+        return {
+          isConnected: () => ws && ws.readyState === WebSocket.OPEN,
+          reconnect: () => { if (!ws || ws.readyState > 1) connect(); },
+          sendCommand: (command, source) => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'COMMAND', command, source }));
+            }
+          }
+        };
+      }
+
+      function startCloudTransport() {
+        if (!roomId) {
+          return { isConnected: () => false, reconnect: () => {}, sendCommand: () => {} };
+        }
+        const cmdTopic = `weread-remote/v1/${roomId}/cmd`;
+        const hostTopic = `weread-remote/v1/${roomId}/host`;
+        let ws = null;
+        let connected = false;
+        let brokerIdx = 0;
+        let rxBuf = new Uint8Array(0);
+        let pingTimer = null;
+        let helloTimer = null;
+        let hostOnline = false;
+
+        function connect() {
+          clearInterval(pingTimer);
+          clearInterval(helloTimer);
+          connected = false;
+          rxBuf = new Uint8Array(0);
+          const url = BROKERS[brokerIdx % BROKERS.length];
+          ws = new WebSocket(url, 'mqtt');
+          ws.binaryType = 'arraybuffer';
+
+          const timeout = setTimeout(() => {
+            if (!connected && ws) {
+              try { ws.close(); } catch {}
+            }
+          }, 5000);
+
+          ws.addEventListener('open', () => {
+            ws.send(mqttConnectPkt(clientId));
+          });
+
+          ws.addEventListener('message', async (ev) => {
+            const chunk = ev.data instanceof ArrayBuffer
+              ? new Uint8Array(ev.data)
+              : new Uint8Array(await ev.data.arrayBuffer());
+            rxBuf = concatBytes([rxBuf, chunk]);
+            const parsed = parseMqtt(rxBuf);
+            rxBuf = parsed.rest;
+            for (const pkt of parsed.packets) {
+              if (pkt.type === 'CONNACK' && pkt.rc === 0) {
+                clearTimeout(timeout);
+                connected = true;
+                ws.send(mqttSubPkt(hostTopic, 1));
+                ws.send(mqttPubPkt(cmdTopic, { type: 'REMOTE_HELLO', clientId }));
+                wsDot.className = hostOnline ? 'dot ok' : 'dot wait';
+                statusText.textContent = hostOnline ? '云端已连 · 电脑在线' : '云端已连 · 等待电脑插件';
+
+                pingTimer = setInterval(() => {
+                  if (ws && connected && ws.readyState === 1) {
+                    ws.send(new Uint8Array([0xc0, 0x00]));
+                  }
+                }, 20000);
+
+                helloTimer = setInterval(() => {
+                  if (ws && connected && ws.readyState === 1) {
+                    ws.send(mqttPubPkt(cmdTopic, { type: 'REMOTE_HELLO', clientId }));
+                  }
+                }, 25000);
+              } else if (pkt.type === 'PUBLISH') {
+                try {
+                  const data = JSON.parse(pkt.message);
+                  if (data.type === 'HOST_ONLINE') {
+                    hostOnline = true;
+                    if (connected) {
+                      wsDot.className = 'dot ok';
+                      statusText.textContent = '已连电脑 · 触屏盲操就绪';
+                    }
+                  }
+                } catch {}
+              }
+            }
+          });
+
+          ws.addEventListener('close', () => {
+            clearTimeout(timeout);
+            clearInterval(pingTimer);
+            clearInterval(helloTimer);
+            if (!connected) brokerIdx = (brokerIdx + 1) % BROKERS.length;
+            connected = false;
+            wsDot.className = 'dot';
+            statusText.textContent = '云端重连中...';
+            setTimeout(connect, 1800);
+          });
+        }
+
+        connect();
+        return {
+          isConnected: () => connected && ws && ws.readyState === 1,
+          reconnect: () => { if (!ws || ws.readyState > 1) connect(); },
+          sendCommand: (command, source) => {
+            if (connected && ws && ws.readyState === 1) {
+              ws.send(mqttPubPkt(cmdTopic, { type: 'COMMAND', command, source, clientId }));
+            }
+          }
+        };
+      }
+
+      activeTransport = isLanHost ? startLanTransport() : startCloudTransport();
+
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator) || wakeLock) return;
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => { wakeLock = null; });
+        } catch {}
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          requestWakeLock();
+          activeTransport.reconnect();
+        }
+      });
+
+      function flashZone(zoneEl) {
+        zoneEl.classList.add('flash');
+        setTimeout(() => zoneEl.classList.remove('flash'), 140);
+      }
+
+      function sendCommand(command, source, zoneEl) {
+        requestWakeLock();
+        if (navigator.vibrate) navigator.vibrate(12);
+        if (zoneEl) flashZone(zoneEl);
+        activeTransport.sendCommand(command, source);
+      }
+
+      prevZone.addEventListener('click', () => {
+        if (Date.now() < suppressClickUntil) return;
+        sendCommand('PREV_PAGE', '手机点按', prevZone);
+      });
+
+      nextZone.addEventListener('click', () => {
+        if (Date.now() < suppressClickUntil) return;
+        sendCommand('NEXT_PAGE', '手机点按', nextZone);
+      });
+
+      pad.addEventListener('touchstart', (e) => {
+        const t = e.changedTouches[0];
+        touchStartX = t.clientX;
+        touchStartY = t.clientY;
+      }, { passive: true });
+
+      pad.addEventListener('touchend', (e) => {
+        const t = e.changedTouches[0];
+        const dx = t.clientX - touchStartX;
+        const dy = t.clientY - touchStartY;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          suppressClickUntil = Date.now() + 300;
+          if (dx < 0) {
+            sendCommand('NEXT_PAGE', '手机左滑', nextZone);
+          } else {
+            sendCommand('PREV_PAGE', '手机右滑', prevZone);
+          }
+        }
+      }, { passive: true });
+
+      function onDeviceMotion(event) {
+        if (!shakeEnabled) return;
+        const acc = event.accelerationIncludingGravity || event.acceleration;
+        if (!acc) return;
+        const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+        if (mag > 22 && Date.now() - lastShakeAt > 800) {
+          lastShakeAt = Date.now();
+          sendCommand('NEXT_PAGE', '摇一摇', nextZone);
+        }
+      }
+
+      shakeToggle.addEventListener('click', async () => {
+        requestWakeLock();
+        if (!shakeEnabled && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+          try {
+            const perm = await DeviceMotionEvent.requestPermission();
+            if (perm !== 'granted') return;
+          } catch {
+            return;
+          }
+        }
+        shakeEnabled = !shakeEnabled;
+        shakeToggle.classList.toggle('active', shakeEnabled);
+        shakeToggle.textContent = shakeEnabled ? '摇一摇翻页：开' : '摇一摇翻页：关';
+      });
+
+      window.addEventListener('devicemotion', onDeviceMotion);
+    })();
+  </script>
+</body>
+</html>

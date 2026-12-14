@@ -1,0 +1,18 @@
+{
+  "name": "weread-remote",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hands-free remote control framework for WeRead Web (LAN mobile remote, media keys, and head-pose FSM).",
+  "scripts": {
+    "start": "node server/lan-bridge.mjs",
+    "build:assets": "node scripts/build-assets.mjs",
+    "verify": "node scripts/verify-framework.mjs"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0",
+    "qrcode": "^1.5.4",
+    "uqr": "^0.1.3",
+    "ws": "^8.18.0"
+  }
+}

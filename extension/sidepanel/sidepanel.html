@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WeRead Remote</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>WeRead Remote</h1>
+          <p class="subtitle">微信读书 &amp; 网页小说免手触遥控</p>
+        </div>
+      </div>
+      <span id="tabBadge" class="badge badge-muted">检测中</span>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>快速测试与页面通道</h2>
+        <button id="openWereadBtn" class="btn-link" type="button">打开微信读书</button>
+      </div>
+      <p id="tabUrlHint" class="hint">未检测到已启用的阅读标签页</p>
+      <button id="enableCurrentSiteBtn" class="btn btn-primary hidden" type="button">
+        ⚡ 在当前网站启用遥控
+      </button>
+      <button id="removeCustomSiteBtn" class="btn-link hidden" type="button">
+        取消此网站适配
+      </button>
+      <div class="test-actions">
+        <button id="testPrevBtn" class="btn btn-secondary" type="button">← 上一页</button>
+        <button id="testNextBtn" class="btn btn-primary" type="button">下一页 →</button>
+      </div>
+      <p id="lastActionHint" class="hint-sm">最近指令：暂无</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>1. 手机扫码无线遥控</h2>
+          <p class="desc">扫码即连，关闭侧边栏依然后台常驻</p>
+        </div>
+        <label class="switch">
+          <input id="lanEnabled" type="checkbox" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="row-inline">
+        <label class="field-label" for="remoteModeSelect">连接方式</label>
+        <select id="remoteModeSelect" class="select-sm">
+          <option value="cloud">免后台云端直连（推荐 · 扫码即用）</option>
+          <option value="lan">局域网本地桥接（需开本地服务）</option>
+        </select>
+      </div>
+
+      <div class="row-inline">
+        <label class="field-label" for="roomIdInput">安全码</label>
+        <input id="roomIdInput" class="input-sm" type="text" maxlength="20" />
+        <button id="newRoomBtn" class="btn btn-ghost" type="button">换新码</button>
+        <button id="refreshQrBtn" class="btn btn-ghost" type="button">刷新</button>
+      </div>
+
+      <div class="qr-panel">
+        <div id="qrBox" class="qr-box">
+          <span class="qr-placeholder">生成二维码中...</span>
+        </div>
+        <div class="qr-meta">
+          <div class="status-line">
+            <span id="lanStatusDot" class="dot"></span>
+            <span id="lanStatusText">连接中...</span>
+          </div>
+          <p id="remotesCountText" class="hint-sm">已连接手机：0 台</p>
+          <p id="lanRemoteUrlText" class="url-text"></p>
+          <div id="bridgeHelpBox" class="code-tip hidden">
+            未检测到本地服务，双击文件夹中的<br />
+            <code>双击启动手机遥控服务.command</code> 即可开启
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>2. 蓝牙耳机 / 媒体键翻页</h2>
+          <p class="desc">AirPods / 蓝牙耳机切歌键直接翻页</p>
+        </div>
+        <label class="switch">
+          <input id="mediaKeysEnabled" type="checkbox" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="row-inline">
+        <label class="field-label" for="headsetModeSelect">按键方案</label>
+        <select id="headsetModeSelect" class="select-sm">
+          <option value="smart_tap">智能连按：按 1 下下一页 / 连按 2 下上一页（推荐）</option>
+          <option value="split_pause_next">AirPods 零延迟：单击下一页 / 双击(下一曲)上一页</option>
+          <option value="standard">传统三键线控：下一曲下一页 / 上一曲上一页</option>
+        </select>
+      </div>
+      <div class="status-line">
+        <span id="mediaStatusDot" class="dot"></span>
+        <span id="mediaStatusText" class="hint-sm">未激活（开启后将在后台播放 8 秒静音保活流）</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>3. 摄像头隔空翻页（本地 AI）</h2>
+          <p class="desc">支持歪头翻页 + 食指隔空左右滑页，画面纯本地处理</p>
+        </div>
+        <label class="switch">
+          <input id="cameraEnabled" type="checkbox" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="row-inline">
+        <span id="camPermBadge" class="badge badge-muted">未授权摄像头</span>
+        <button id="grantCamBtn" class="btn btn-ghost" type="button">去授权摄像头</button>
+      </div>
+      <label class="checkbox-row">
+        <input id="headTiltEnabled" type="checkbox" />
+        <span>歪头翻页（右歪下一页 / 左歪上一页）</span>
+      </label>
+      <label class="checkbox-row">
+        <input id="fingerSwipeEnabled" type="checkbox" />
+        <span>食指隔空滑页（伸出食指左右轻拨）</span>
+      </label>
+      <div class="row-inline">
+        <label class="field-label" for="fingerSwipeInvertSelect">滑页方向</label>
+        <select id="fingerSwipeInvertSelect" class="select-sm">
+          <option value="normal">手指左拨 = 下一页 / 右拨 = 上一页（像翻书，推荐）</option>
+          <option value="invert">手指右滑 = 下一页 / 左滑 = 上一页（方向一致）</option>
+        </select>
+      </div>
+      <div class="slider-group">
+        <label for="headTiltRange">歪头触发角度：<strong id="headTiltVal">13°</strong></label>
+        <input id="headTiltRange" type="range" min="8" max="25" step="1" />
+      </div>
+      <div class="slider-group">
+        <label for="fingerSwipeRange">手指滑动幅度：<strong id="fingerSwipeVal">16%</strong></label>
+        <input id="fingerSwipeRange" type="range" min="10" max="26" step="1" />
+      </div>
+      <div class="slider-group">
+        <label for="headCooldownRange">防连击冷却：<strong id="headCooldownVal">900ms</strong></label>
+        <input id="headCooldownRange" type="range" min="400" max="2000" step="100" />
+      </div>
+      <label class="checkbox-row">
+        <input id="cameraAutoSleep" type="checkbox" />
+        <span>切走网页自动关停摄像头灭绿灯（省电防占用）</span>
+      </label>
+      <label class="checkbox-row">
+        <input id="cameraEcoMode" type="checkbox" />
+        <span>无手势 3.5 秒自动降频至 6fps 省电巡检</span>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>阅读器兼容设置</h2>
+      <div class="row-inline">
+        <label class="field-label" for="pageModeSelect">翻页模式</label>
+        <select id="pageModeSelect" class="select-sm">
+          <option value="auto">自动识别（横屏翻页 / 竖屏滚屏）</option>
+          <option value="horizontal">强制左右翻页</option>
+          <option value="vertical">强制上下滚屏</option>
+        </select>
+      </div>
+      <label class="checkbox-row">
+        <input id="hudEnabled" type="checkbox" />
+        <span>翻页时在右下角显示轻提示 HUD</span>
+      </label>
+    </section>
+  </div>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
