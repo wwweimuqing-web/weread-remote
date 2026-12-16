@@ -1,4 +1,5 @@
 import {
+  COMMANDS,
   DEFAULT_RUNTIME_STATUS,
   DEFAULT_SETTINGS,
   MSG_TYPES,
@@ -25,7 +26,14 @@ function patchRuntimeStatus(patch) {
 
 async function ensureSettingsInitialized() {
   const stored = await chrome.storage.local.get([STORAGE_KEYS.SETTINGS, STORAGE_KEYS.RUNTIME_STATUS]);
-  const merged = { ...DEFAULT_SETTINGS, ...(stored[STORAGE_KEYS.SETTINGS] || {}) };
+  const saved = stored[STORAGE_KEYS.SETTINGS] || {};
+  const merged = { ...DEFAULT_SETTINGS, ...saved };
+  // A drag produces many messages. Reading settings must not broadcast a settings
+  // change or overwrite a newer runtime status on every movement.
+  if (Array.isArray(saved.customSites) && saved.roomId?.length >= 8 &&
+      stored[STORAGE_KEYS.RUNTIME_STATUS] && Object.keys(DEFAULT_SETTINGS).every(k => k in saved)) {
+    return merged;
+  }
   if (!Array.isArray(merged.customSites)) {
     merged.customSites = [];
   }
@@ -137,7 +145,12 @@ async function recordCommandHistory(command, source) {
   });
 }
 
-async function handleDispatchCommand(command, source) {
+async function handleDispatchCommand(command, source, motion) {
+  if (!Object.values(COMMANDS).includes(command)) return { ok: false, error: 'unknown_command' };
+  if (command === COMMANDS.PAD_MOVE &&
+      (!Number.isFinite(motion?.dx) || !Number.isFinite(motion?.dy))) {
+    return { ok: false, error: 'invalid_motion' };
+  }
   const settings = await ensureSettingsInitialized();
   const targetTab = await findTargetReadingTab(settings);
   if (!targetTab?.id) {
@@ -147,11 +160,12 @@ async function handleDispatchCommand(command, source) {
   const result = await sendToReadingTabWithHotInject(targetTab.id, {
     type: MSG_TYPES.EXECUTE_PAGE_ACTION,
     command,
+    motion,
     source,
     settings
   });
 
-  await recordCommandHistory(command, source);
+  if (command !== COMMANDS.PAD_MOVE) await recordCommandHistory(command, source);
   return { ...result, tabId: targetTab.id, url: targetTab.url };
 }
 
@@ -241,7 +255,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || !message.type) return false;
 
   if (message.type === MSG_TYPES.DISPATCH_COMMAND) {
-    handleDispatchCommand(message.command, message.source)
+    handleDispatchCommand(message.command, message.source, message.motion)
       .then(sendResponse)
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;

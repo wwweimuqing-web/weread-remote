@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WeRead Remote · 用手机遥控微信读书</title>
+<meta name="description" content="在线试试用手机给电脑上的微信读书翻页、切换划线和浏览想法。免费开源的 Chrome 与 Edge 扩展。">
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#183632;background:#edf3ef;font:15px/1.6 system-ui,"PingFang SC",sans-serif}
+main{max-width:1110px;padding:0 38px 24px;margin:auto}
+header,nav,.meta,.bottom,footer{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{height:84px;border-bottom:1px solid #cfddd6}
+.brand{display:flex;gap:11px;align-items:center;font-size:20px;font-weight:700;letter-spacing:-.5px}
+svg{width:34px;background:#14594d;padding:6px;border-radius:10px}
+a{color:#17534a;text-decoration:none;font-weight:600}
+a:hover{text-decoration:underline}
+.download{background:#14594d;color:white;padding:9px 18px;border-radius:10px}
+h1{font-size:clamp(26px,4.2vw,44px);letter-spacing:-.04em;margin:30px 0 4px;line-height:1.4}
+p{margin:0}
+.intro{font-size:16px;color:#506e65;margin-bottom:26px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 314px;gap:28px}
+.reader{display:flex;flex-direction:column;position:relative;background:#fffef9;border:1px solid #d3ded6;border-radius:22px;padding:26px 38px 22px;box-shadow:0 10px 28px #2e534808;overflow:hidden}
+.meta,.bottom,footer{font-size:13px;color:#657b71}
+.meta{border-bottom:1px solid #e5ebe5;padding-bottom:16px}
+.book{font-family:"Songti SC","STSong",serif;line-height:2.05;color:#242f2a;font-size:19px;letter-spacing:.03em}
+h2{font-size:27px;font-weight:600;margin:22px 0 10px}
+.book p{margin:9px 0}
+.line{border-bottom:1px dashed #758b83}
+.line.active{background:#c9efe3;border-color:#19816d;border-radius:3px}
+.line.marked{box-shadow:inset 0 -4px #e4b647}
+.bottom{margin-top:auto;padding-top:18px;border-top:1px solid #e5ebe5}
+#hint{color:#157562;font-weight:600}
+.phone{padding:5px;border:2px solid #30443f;border-radius:28px;background:black;box-shadow:0 12px 24px #14322e21}
+iframe{display:block;border:0;width:100%;height:500px;border-radius:22px}
+#thoughts{position:absolute;inset:62px 0 57px;background:#fffef9;padding:18px 38px;overflow:auto;overscroll-behavior:contain}
+#quote{font:600 19px/1.65 "Songti SC",serif;padding-left:14px;border-left:3px solid #18927b}
+.note{padding:14px 0;border-bottom:1px solid #e1e9e3}
+.note b{font-size:13px;display:block;color:#147562;margin-bottom:4px}
+footer{margin-top:24px}
+@media(max-width:820px){
+ main{padding:0 12px 12px;max-width:580px}
+ header{height:54px;font-size:13px}.brand{font-size:16px;gap:6px}svg{width:26px}nav{gap:10px}
+ .download{padding:6px 9px}
+ h1{font-size:23px;margin-top:12px}.intro{font-size:13px;line-height:1.5;margin:2px 0 12px}
+ .stage{grid-template-columns:1fr;gap:10px}
+ .reader{padding:10px 16px;height:clamp(220px,32dvh,320px);border-radius:16px}
+ .meta,.bottom{font-size:11px;padding:2px 0}.book{font-size:15px;line-height:1.55;overflow:auto}
+ h2{font-size:17px;margin:4px 0}.book p{margin:3px 0}
+ #thoughts{inset:33px 0 33px;padding:8px 16px}#quote{font-size:16px}
+ iframe{height:clamp(318px,44dvh,430px)}.phone{border-radius:20px;padding:2px}footer{font-size:12px;gap:6px;margin-top:10px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="#d2fff2" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 5 Q7 3 12 7 Q17 3 22 5 V19 Q17 17 12 21 Q7 17 2 19Z M12 7V21"/></svg>WeRead Remote</div>
+  <nav><a href="https://github.com/wwweimuqing-web/weread-remote">GitHub</a><a class="download" href="https://github.com/wwweimuqing-web/weread-remote/releases/latest">下载插件</a></nav>
+</header>
+<h1>靠在椅背上，用手机给电脑翻书</h1>
+<p class="intro">先点遥控器上的「看想法」，再上滑触控板读评论。试完点「关闭想法」，继续翻页。</p>
+<div class="stage">
+  <section class="reader">
+    <div class="meta"><span>末班车之后</span><span id="mode">模拟阅读页</span></div>
+    <div class="book" id="book"></div>
+    <div id="thoughts" hidden><div id="quote"></div><div id="notes"></div></div>
+    <div class="bottom"><span id="hint" role="status"></span><span id="page"></span></div>
+  </section>
+  <div class="phone"><iframe title="手机遥控器在线演示" src="./index.html?mode=demo"></iframe></div>
+</div>
+<footer><span>示例文字与评论仅供体验，不连接微信读书。</span><a href="https://github.com/wwweimuqing-web/weread-remote/discussions">反馈建议 ↗</a></footer>
+</main>
+<script>
+const pages = [
+  ['一　夜班', '凌晨一点，车站只剩下一个卖馄饨的小摊。', '我问老板，末班车已经开走了，还等谁呢？', '他拿勺子敲了敲锅沿，指着马路对面那排黑漆漆的窗户。', '“再等十分钟。等最后一盏灯灭了，就有人下班了。”'],
+  ['二　灯光', '我这才看见，楼顶还有一扇窗亮着。', '那点光像一张没撕干净的邮票，贴在夜空的一角。', '老板往碗里抓了一小撮葱花，又想起什么似的，一根根挑了出来。', '“她小时候就不吃葱。”'],
+  ['三　收摊', '门口终于跑出来一个背着帆布包的姑娘。', '她没要馄饨，先从包里摸出一副手套，塞进老板的大衣口袋。', '“爸，明天别等了。我明天不加班。”', '老板点了点头，把明天的两只碗叠在了一起。']
+];
+const replies = [
+ ['阿南','读到这里，我又回头看了一遍前面那句话。'],
+ ['小舟','我家楼下也有一家只在夜里开门的馄饨摊。以前下晚班，远远看见那团白汽，就知道快到家了。'],
+ ['野渡','好像听见那把勺子碰到锅沿的声音了。'],
+ ['迟迟','我爸以前来车站接我，也总说是顺路。后来才知道他得多骑二十分钟。'],
+ ['七月','喜欢这里的停顿，正好够我想象那条空荡荡的街。'],
+ ['麦子','本来想再读一页就睡，现在有点想吃馄饨了。']
+];
+const el = id => document.getElementById(id);
+let page = 0, index = 0, open = false, y = 0.35;
+const marks = new Set();
+function render(){
+  const lines = pages[page];
+  el('book').innerHTML = '<h2>'+lines[0]+'</h2>'+lines.slice(1).map((line,i)=>i%2
+    ? '<p><span class="line'+(i===index*2+1?' active':'')+(marks.has(page+":"+((i-1)/2))?' marked':'')+'">'+line+'</span></p>'
+    : '<p>'+line+'</p>').join('');
+  el('book').style.visibility = open?'hidden':'visible';
+  el('thoughts').hidden = !open;
+  el('mode').textContent = open?'书友想法 · 模拟评论':'模拟阅读页';
+  el('hint').textContent = open?'上下滑动看评论 · 双指轻点关闭':'选中第 '+(index+1)+' 句 · 轻点看想法';
+  el('page').textContent = (page+1)+' / '+pages.length;
+  if(open){
+    el('quote').textContent=lines[2+index*2];
+    el('notes').innerHTML=replies.map((_,i)=>{
+      const [name,text]=replies[(i+page*2+index)%replies.length];
+      return '<div class="note"><b>'+name+'</b>'+text+'</div>';
+    }).join('');
+    el('thoughts').scrollTop=0;
+  } else {
+    const line=el('book').querySelector('.active');
+    el('book').scrollTop = index ? line.offsetTop - el('book').clientHeight/2 : 0;
+  }
+}
+render();
+window.addEventListener('message', e=>{
+  if(e.origin!==location.origin || e.source!==document.querySelector('iframe').contentWindow || e.data?.type!=='DEMO_COMMAND')return;
+  const {command, motion, seq}=e.data;
+  let issue='';
+  switch(command){
+    case 'PAD_MOVE':
+      if(open)el('thoughts').scrollTop -= motion.dy*650;
+      else {
+        y=Math.max(0,Math.min(1,y+motion.dy*1.8));
+        const next=y>0.5?1:0;
+        if(next!==index){index=next;render()}
+      }
+      break;
+    case 'PAD_TAP': if(!open){open=true;render()}break;
+    case 'TOGGLE_THOUGHTS': open=!open;render();break;
+    case 'CLOSE_THOUGHTS': open=false;render();break;
+    case 'NEXT_UNDERLINE': case 'PREV_UNDERLINE':
+      index=1-index;y=index?0.7:0.3;render();break;
+    case 'NEXT_PAGE': case 'PREV_PAGE':
+      if(!open){
+        page=(page+(command==='NEXT_PAGE'?1:-1)+pages.length)%pages.length;
+        index=0;y=0.35;render();break;
+      }
+    case 'SCROLL_THOUGHTS_UP': case 'SCROLL_THOUGHTS_DOWN':
+      if(!open)issue='panel_closed';
+      else el('thoughts').scrollBy({top:command==='NEXT_PAGE'||command.endsWith('DOWN')?140:-140,behavior:'smooth'});
+      break;
+    case 'MARK_UNDERLINE':
+      marks.add(page+':'+index);
+      el('book').querySelector('.active').classList.add('marked');
+      el('hint').textContent='已划线 · 仅保留在本次演示中';break;
+  }
+  e.source.postMessage({type:'DEMO_RESULT',reviewsOpen:open,issue,seq},e.origin);
+});
+</script>
+</body>
+</html>

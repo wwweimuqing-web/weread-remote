@@ -7,7 +7,11 @@ import WebSocket, { WebSocketServer } from 'ws';
 import { HeadPoseStateMachine } from '../extension/shared/head-pose-fsm.js';
 import {
   FingerSwipeStateMachine,
+  HAND_GESTURES,
+  HandActionHoldMachine,
+  TwoFingerScrollMachine,
   computeHeadRollDeg,
+  detectHandSpecialGesture,
   isPointingFingerGesture
 } from '../extension/shared/finger-swipe-fsm.js';
 import { HEADSET_MODES, MediaTapRouter } from '../extension/shared/media-tap-router.js';
@@ -49,6 +53,8 @@ async function testManifestAndAssets() {
   const manifestPath = path.join(EXT_DIR, 'manifest.json');
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
 
+  const pkg = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  assert.equal(manifest.version, pkg.version, 'Plugin and project versions must agree');
   assert.equal(manifest.manifest_version, 3, 'manifest_version must be 3');
   assert.ok(manifest.background?.service_worker, 'background.service_worker is required');
   await assertNonEmptyFile(manifest.background.service_worker);
@@ -97,7 +103,7 @@ async function testManifestAndAssets() {
   await assertNonEmptyFile('pages/permissions.html');
   await assertNonEmptyFile('pages/permissions.js');
 
-  console.log('PASS [1/4] Manifest & extension assets integrity check');
+  console.log('PASS [1/9] Manifest & extension assets integrity check');
 }
 
 async function testJsSyntax() {
@@ -106,7 +112,7 @@ async function testJsSyntax() {
   for (const filePath of files) {
     execFileSync(process.execPath, ['--check', filePath], { stdio: 'pipe' });
   }
-  console.log(`PASS [2/4] JS syntax check (${files.length} files clean)`);
+  console.log(`PASS [2/9] JS syntax check (${files.length} files clean)`);
 }
 
 function testHeadPoseStateMachine() {
@@ -160,7 +166,7 @@ function testHeadPoseStateMachine() {
   const firedLeft = fsm.feedSample(-14, t + 310);
   assert.equal(firedLeft.command, COMMANDS.PREV_PAGE, 'Should fire PREV_PAGE after return & cooldown');
 
-  console.log('PASS [3/4] HeadPoseStateMachine hysteresis unit tests');
+  console.log('PASS [3/9] HeadPoseStateMachine hysteresis unit tests');
 }
 
 function waitForSocketOpen(ws) {
@@ -196,7 +202,9 @@ async function testLanBridgeEndToEnd() {
     const remoteHtml = await remotePageRes.text();
     assert.ok(remoteHtml.includes('data-remote-ready="true"'), 'Mobile remote HTML marker missing');
 
+    new Function(remoteHtml.match(/<script>([\s\S]+?)<\/script>/)[1]);
     const receivedCommands = [];
+    const motion = { dx: 0.15, dy: -0.08, first: true };
     let sawRemoteConnected = false;
 
     hostWs = new WebSocket(`ws://127.0.0.1:${bridge.port}/ws?role=host&room=test01`);
@@ -211,7 +219,8 @@ async function testLanBridgeEndToEnd() {
         }
         if (msg.type === 'COMMAND') {
           receivedCommands.push(msg.command);
-          if (receivedCommands.length === 2 && sawRemoteConnected) {
+          if (msg.command === COMMANDS.PAD_MOVE) assert.deepEqual(msg.motion, motion);
+          if (receivedCommands.length === 3 && sawRemoteConnected) {
             clearTimeout(timer);
             resolve();
           }
@@ -225,11 +234,25 @@ async function testLanBridgeEndToEnd() {
     remoteWs.send(JSON.stringify({ type: 'COMMAND', command: COMMANDS.NEXT_PAGE, source: '测试手机' }));
     remoteWs.send(JSON.stringify({ type: 'COMMAND', command: COMMANDS.PREV_PAGE, source: '测试手机' }));
 
+    remoteWs.send(JSON.stringify({ type: 'COMMAND', command: COMMANDS.PAD_MOVE, motion, clientId: 'phone', seq: 3 }));
     await completionPromise;
-    assert.deepEqual(receivedCommands, [COMMANDS.NEXT_PAGE, COMMANDS.PREV_PAGE]);
+    assert.deepEqual(receivedCommands, [COMMANDS.NEXT_PAGE, COMMANDS.PREV_PAGE, COMMANDS.PAD_MOVE]);
     assert.equal(sawRemoteConnected, true);
+    const reply = { type: 'REMOTE_RESULT', clientId: 'phone', seq: 3, reviewsOpen: true };
+    const ack = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('No phone feedback')), 1500);
+      remoteWs.on('message', raw => {
+        const data = JSON.parse(String(raw));
+        if (data.type === 'REMOTE_RESULT') {
+          clearTimeout(timer);
+          resolve(data);
+        }
+      });
+    });
+    hostWs.send(JSON.stringify(reply));
+    assert.deepEqual(await ack, reply);
 
-    console.log('PASS [4/4] LAN Bridge HTTP + WebSocket end-to-end tests');
+    console.log('PASS [4/9] LAN Bridge HTTP + WebSocket end-to-end tests');
   } finally {
     hostWs?.close();
     remoteWs?.close();
@@ -281,7 +304,7 @@ function testMediaTapRouter() {
   router.handleAction('nexttrack', 3200);
   assert.deepEqual(fired.map((x) => x.command), [COMMANDS.NEXT_PAGE, COMMANDS.PREV_PAGE]);
 
-  console.log('PASS [5/5] MediaTapRouter smart single/double-tap & split mode unit tests');
+  console.log('PASS [5/9] MediaTapRouter smart single/double-tap & split mode unit tests');
 }
 
 function makeSyntheticHand(tipMirroredX, tipY, { pointing = true } = {}) {
@@ -347,7 +370,7 @@ function testFingerSwipeAndHeadGeometry() {
   const swipeRightInvert = fsm.feedHand(makeSyntheticHand(0.60, 0.4), 3380);
   assert.equal(swipeRightInvert.command, COMMANDS.NEXT_PAGE, 'Inverted right swipe must trigger NEXT_PAGE');
 
-  console.log('PASS [6/6] MediaPipe head-roll geometry & FingerSwipeStateMachine unit tests');
+  console.log('PASS [6/9] MediaPipe head-roll geometry & FingerSwipeStateMachine unit tests');
 }
 
 function testUniversalSiteMatching() {
@@ -365,7 +388,7 @@ function testUniversalSiteMatching() {
     true
   );
 
-  console.log('PASS [7/7] Builtin & custom reading site URL matching unit tests');
+  console.log('PASS [7/9] Builtin & custom reading site URL matching unit tests');
 }
 
 async function testMiniMqttProtocol() {
@@ -489,13 +512,101 @@ async function testMiniMqttProtocol() {
 
     await remoteDone;
     assert.deepEqual(received, [COMMANDS.NEXT_PAGE]);
-    console.log('PASS [8/8] MiniMqttClient framing & end-to-end pub/sub unit tests');
+    console.log('PASS [8/9] MiniMqttClient framing & end-to-end pub/sub unit tests');
   } finally {
     hostClient?.close();
     remoteClient?.close();
     for (const c of wss.clients) c.terminate();
     await new Promise((resolve) => wss.close(resolve));
   }
+}
+
+function testHandSpecialGestures() {
+  // 1. OK_PINCH: thumb (4) & index (8) pinched, middle (12) & ring (16) extended
+  const okLms = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.7, z: 0 }));
+  okLms[0] = { x: 0.5, y: 0.8 }; // wrist
+  okLms[5] = { x: 0.45, y: 0.65 }; // index MCP
+  okLms[6] = { x: 0.44, y: 0.58 };
+  okLms[9] = { x: 0.5, y: 0.65 }; // middle MCP (palmScale = 0.15)
+  okLms[4] = { x: 0.46, y: 0.54 }; // thumb tip
+  okLms[8] = { x: 0.47, y: 0.54 }; // index tip pinched close to thumb
+  okLms[10] = { x: 0.5, y: 0.56 };
+  okLms[12] = { x: 0.5, y: 0.42 }; // middle extended
+  okLms[14] = { x: 0.54, y: 0.57 };
+  okLms[16] = { x: 0.55, y: 0.44 }; // ring extended
+  okLms[18] = { x: 0.58, y: 0.60 };
+  okLms[20] = { x: 0.59, y: 0.66 };
+
+  const detOk = detectHandSpecialGesture(okLms);
+  assert.equal(detOk.gesture, HAND_GESTURES.OK_PINCH);
+  assert.equal(detOk.pinching, true);
+  assert.equal(
+    isPointingFingerGesture(okLms).ok,
+    false,
+    'OK_PINCH must not be mistaken for pointing index swipe'
+  );
+
+  // 2. THUMBS_UP: thumb pointing upward, 4 fingers curled
+  const thumbLms = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.65, z: 0 }));
+  thumbLms[0] = { x: 0.5, y: 0.72 }; // wrist
+  thumbLms[9] = { x: 0.42, y: 0.60 }; // middle MCP
+  thumbLms[2] = { x: 0.48, y: 0.58 };
+  thumbLms[3] = { x: 0.48, y: 0.50 };
+  thumbLms[4] = { x: 0.48, y: 0.42 }; // thumb tip high above wrist & IP
+  thumbLms[6] = { x: 0.40, y: 0.62 };
+  thumbLms[8] = { x: 0.44, y: 0.64 }; // index curled
+  thumbLms[10] = { x: 0.40, y: 0.65 };
+  thumbLms[12] = { x: 0.44, y: 0.67 }; // middle curled
+  thumbLms[14] = { x: 0.41, y: 0.68 };
+  thumbLms[16] = { x: 0.45, y: 0.70 }; // ring curled
+  thumbLms[18] = { x: 0.42, y: 0.71 };
+  thumbLms[20] = { x: 0.46, y: 0.72 }; // pinky curled
+
+  const detThumb = detectHandSpecialGesture(thumbLms);
+  assert.equal(detThumb.gesture, HAND_GESTURES.THUMBS_UP);
+
+  // 3. HandActionHoldMachine dwell + release hysteresis
+  const hold = new HandActionHoldMachine({ pinchHoldMs: 220, thumbHoldMs: 280, cooldownMs: 900 });
+  assert.equal(hold.feed(HAND_GESTURES.OK_PINCH, 1000).command, null);
+  assert.equal(hold.feed(HAND_GESTURES.OK_PINCH, 1150).command, null);
+  assert.equal(hold.feed(HAND_GESTURES.OK_PINCH, 1230).command, COMMANDS.CYCLE_THOUGHTS);
+  assert.equal(hold.feed(HAND_GESTURES.OK_PINCH, 1600).command, null, 'Must lock until released');
+
+  // Release & wait cooldown -> THUMBS_UP fires MARK_UNDERLINE
+  assert.equal(hold.feed(HAND_GESTURES.NONE, 2200).command, null);
+  assert.equal(hold.feed(HAND_GESTURES.THUMBS_UP, 2300).command, null);
+  assert.equal(hold.feed(HAND_GESTURES.THUMBS_UP, 2600).command, COMMANDS.MARK_UNDERLINE);
+
+  const palm = structuredClone(okLms);
+  palm[4] = { x: 0.32, y: 0.57 };
+  palm[8] = { x: 0.44, y: 0.43 };
+  palm[20] = { x: 0.6, y: 0.49 };
+  assert.equal(detectHandSpecialGesture(palm).gesture, HAND_GESTURES.OPEN_PALM);
+  assert.equal(hold.feed(HAND_GESTURES.OPEN_PALM, 2700).command, null);
+  assert.equal(hold.feed(HAND_GESTURES.OPEN_PALM, 3100).command, null);
+  assert.equal(hold.feed(HAND_GESTURES.OPEN_PALM, 3200).command, COMMANDS.CLOSE_THOUGHTS);
+  assert.equal(hold.feed(HAND_GESTURES.OPEN_PALM, 4500).command, null);
+  const v = structuredClone(palm);
+  v[16].y = 0.68;
+  v[20].y = 0.67;
+  const pose = detectHandSpecialGesture(v);
+  assert.equal(pose.gesture, HAND_GESTURES.TWO_FINGERS);
+  assert.equal(isPointingFingerGesture(v).ok, false);
+  const scroll = new TwoFingerScrollMachine();
+  const stroke = (start, dx, dy, reverse = false) => [0, 1, 2].map(n =>
+    scroll.feed({ ...pose, x: pose.x + dx * n, y: pose.y + dy * n }, start + n * 65, reverse)
+  ).filter(Boolean);
+  assert.deepEqual(stroke(0, 0.12, 0.06), [], 'No horizontal drift');
+  assert.deepEqual(stroke(800, 0, 0.01), [], 'No jitter');
+  assert.deepEqual(stroke(1500, 0, 0.06), [COMMANDS.SCROLL_THOUGHTS_DOWN]);
+  assert.deepEqual(stroke(1700, 0, -0.06), [], 'Block return stroke');
+  assert.deepEqual(stroke(2400, 0, -0.06), [COMMANDS.SCROLL_THOUGHTS_UP]);
+  assert.deepEqual(stroke(3200, 0, 0.06, true), [COMMANDS.SCROLL_THOUGHTS_UP]);
+  assert.equal(scroll.feed(pose, 4100), null);
+  assert.equal(scroll.feed({ gesture: HAND_GESTURES.NONE }, 4150), null);
+  assert.equal(scroll.feed({ ...pose, y: pose.y - 0.2 }, 4200), null);
+
+  console.log('PASS [9/9] OK-pinch, thumbs-up, palm close and two-finger scrolling');
 }
 
 async function main() {
@@ -507,6 +618,7 @@ async function main() {
   testFingerSwipeAndHeadGeometry();
   testUniversalSiteMatching();
   await testMiniMqttProtocol();
+  testHandSpecialGestures();
   console.log('\nAll verification checks PASSED.');
 }
 

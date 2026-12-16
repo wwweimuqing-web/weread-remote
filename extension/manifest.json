@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "WeRead Remote · 微信读书与网页小说免手触遥控",
-  "version": "0.2.1",
+  "version": "0.4.0",
   "description": "在电脑上看微信读书或网页小说时，通过手机扫码遥控、蓝牙耳机媒体键与省电 AI 摄像头微动作远程翻页。",
   "permissions": [
     "sidePanel",

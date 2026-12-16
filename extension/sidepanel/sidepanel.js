@@ -17,7 +17,6 @@ const el = {
   testPrevBtn: document.getElementById('testPrevBtn'),
   testNextBtn: document.getElementById('testNextBtn'),
   lastActionHint: document.getElementById('lastActionHint'),
-
   lanEnabled: document.getElementById('lanEnabled'),
   remoteModeSelect: document.getElementById('remoteModeSelect'),
   roomIdInput: document.getElementById('roomIdInput'),
@@ -40,6 +39,9 @@ const el = {
   grantCamBtn: document.getElementById('grantCamBtn'),
   headTiltEnabled: document.getElementById('headTiltEnabled'),
   fingerSwipeEnabled: document.getElementById('fingerSwipeEnabled'),
+  reverseAirScroll: document.getElementById('reverseAirScroll'),
+  pinchThoughtEnabled: document.getElementById('pinchThoughtEnabled'),
+  laserPointerEnabled: document.getElementById('laserPointerEnabled'),
   fingerSwipeInvertSelect: document.getElementById('fingerSwipeInvertSelect'),
   headTiltRange: document.getElementById('headTiltRange'),
   headTiltVal: document.getElementById('headTiltVal'),
@@ -98,6 +100,9 @@ function renderSettings(s) {
 
   el.headTiltEnabled.checked = s.headTiltEnabled !== false;
   el.fingerSwipeEnabled.checked = s.fingerSwipeEnabled !== false;
+  el.reverseAirScroll.checked = Boolean(s.reverseAirScroll);
+  el.pinchThoughtEnabled.checked = s.pinchThoughtEnabled !== false;
+  el.laserPointerEnabled.checked = Boolean(s.laserPointerEnabled);
   el.fingerSwipeInvertSelect.value = s.fingerSwipeInvert ? 'invert' : 'normal';
 
   el.headTiltRange.value = String(s.headTiltTriggerDeg);
@@ -299,6 +304,16 @@ function bindEvents() {
     });
   });
 
+  for (const button of document.querySelectorAll('.thought-grid [data-command]')) {
+    button.addEventListener('click', () => {
+      chrome.runtime.sendMessage({
+        type: MSG_TYPES.DISPATCH_COMMAND,
+        command: button.dataset.command,
+        source: '面板' + button.textContent
+      });
+    });
+  }
+
   el.lanEnabled.addEventListener('change', async () => {
     await saveSettingsPatch({ lanEnabled: el.lanEnabled.checked }, { syncOffscreen: true });
     fetchBridgeQr();
@@ -347,6 +362,18 @@ function bindEvents() {
 
   el.fingerSwipeEnabled.addEventListener('change', () => {
     saveSettingsPatch({ fingerSwipeEnabled: el.fingerSwipeEnabled.checked });
+  });
+
+  el.pinchThoughtEnabled.addEventListener('change', () => {
+    saveSettingsPatch({ pinchThoughtEnabled: el.pinchThoughtEnabled.checked });
+  });
+
+  el.reverseAirScroll.addEventListener('change', () => {
+    saveSettingsPatch({ reverseAirScroll: el.reverseAirScroll.checked });
+  });
+
+  el.laserPointerEnabled.addEventListener('change', () => {
+    saveSettingsPatch({ laserPointerEnabled: el.laserPointerEnabled.checked });
   });
 
   el.fingerSwipeInvertSelect.addEventListener('change', () => {

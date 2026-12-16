@@ -112,6 +112,19 @@ h2 {
   gap: 8px;
 }
 
+.thought-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.thought-grid .btn:last-child { grid-column: span 2; }
+
+.thought-grid .btn {
+  padding: 10px 2px;
+  font-size: 11px;
+}
+
 .btn {
   border: none;
   border-radius: 8px;

@@ -1,5 +1,12 @@
 import { FSM_STATES, HeadPoseStateMachine } from '../shared/head-pose-fsm.js';
-import { FingerSwipeStateMachine, computeHeadRollDeg } from '../shared/finger-swipe-fsm.js';
+import {
+  FingerSwipeStateMachine,
+  TwoFingerScrollMachine,
+  HAND_GESTURES,
+  HandActionHoldMachine,
+  computeHeadRollDeg,
+  detectHandSpecialGesture
+} from '../shared/finger-swipe-fsm.js';
 import { COMMANDS, DEFAULT_SETTINGS, MSG_TYPES, STORAGE_KEYS } from '../shared/protocol.js';
 import {
   FaceLandmarker,
@@ -22,6 +29,9 @@ const testNextBtn = document.getElementById('testNextBtn');
 const overlayCtx = overlayCanvas.getContext('2d');
 const headFsm = new HeadPoseStateMachine();
 const fingerFsm = new FingerSwipeStateMachine();
+const holdFsm = new HandActionHoldMachine();
+const scrollFsm = new TwoFingerScrollMachine();
+let handBusyUntil = 0;
 
 let currentSettings = { ...DEFAULT_SETTINGS };
 let faceLandmarker = null;
@@ -45,12 +55,25 @@ let flashLabel = '';
 
 let lastEyePoints = null;
 let lastFingerState = { pointing: false, locked: false, trail: [] };
+let lastHoldState = { gesture: HAND_GESTURES.NONE, holding: false, locked: false };
+let laserX = 0.5;
+let laserY = 0.5;
+let laserPinching = false;
+let laserActive = false;
 
 function notifyHost(type, extra = {}) {
   window.parent.postMessage(
     { source: 'weread-remote-camera-widget', type, ...extra },
     '*'
   );
+}
+
+function hideLaserOnHost() {
+  if (laserActive) {
+    laserActive = false;
+    laserPinching = false;
+    notifyHost('LASER_CURSOR', { visible: false });
+  }
 }
 
 function setCollapsed(collapsed) {
@@ -62,16 +85,39 @@ function setCollapsed(collapsed) {
 
 function sendPageCommand(command, source) {
   boostUntilMs = Date.now() + 3500;
-  flashLabel = command === COMMANDS.NEXT_PAGE ? `下一页 · ${source}` : `上一页 · ${source}`;
-  flashUntilMs = Date.now() + 900;
+  const labelMap = {
+    [COMMANDS.NEXT_PAGE]: '下一页',
+    [COMMANDS.PREV_PAGE]: '上一页',
+    [COMMANDS.CLOSE_THOUGHTS]: '关闭想法',
+    [COMMANDS.SCROLL_THOUGHTS_DOWN]: '往下看',
+    [COMMANDS.SCROLL_THOUGHTS_UP]: '往回看',
+    [COMMANDS.CYCLE_THOUGHTS]: '看想法',
+    [COMMANDS.MARK_UNDERLINE]: '我也划这句'
+  };
+  flashLabel = labelMap[command] || source;
+  flashUntilMs = Date.now() + 950;
   chrome.runtime.sendMessage({
     type: MSG_TYPES.DISPATCH_COMMAND,
     command,
     source
+  }).then(result => {
+    if (result?.reason === 'panel_closed') flashLabel = '想法区未打开';
+    else if (result?.action === 'scroll') flashLabel = result.delta > 0 ? '评论向下 ↓' : '评论向上 ↑';
+    else if (!result?.ok) flashLabel = '未执行 · 请查看阅读页';
   }).catch(() => {});
 }
 
+function resetHands() {
+  fingerFsm.reset();
+  holdFsm.reset();
+  scrollFsm.reset();
+  lastHoldState = { gesture: HAND_GESTURES.NONE };
+  lastFingerState = { pointing: false, trail: [] };
+}
+
 function stopCameraStream() {
+  resetHands();
+  hideLaserOnHost();
   if (activeStream) {
     activeStream.getTracks().forEach((track) => track.stop());
     activeStream = null;
@@ -96,7 +142,9 @@ async function startCameraPreview() {
     camVideo.srcObject = stream;
     boostUntilMs = Date.now() + 4000;
     if (modelsReady) {
-      camHint.textContent = '歪头 / 伸食指左右滑均可翻页';
+      camHint.textContent = currentSettings.laserPointerEnabled
+        ? '激光笔已开：移动瞄准 · 捏合点想法'
+        : '👌 看想法 · ✌️ 滚评论 · 🖐 关闭';
     }
   } catch (err) {
     camHint.textContent = `摄像头未就绪: ${err.message || err.name}`;
@@ -126,6 +174,9 @@ function handleVisibilityUpdate(isHidden) {
 
 function applyConfigFromSettings(rawSettings) {
   const s = { ...DEFAULT_SETTINGS, ...(rawSettings || {}) };
+  if (s.laserPointerEnabled !== currentSettings.laserPointerEnabled ||
+      s.pinchThoughtEnabled !== currentSettings.pinchThoughtEnabled ||
+      s.reverseAirScroll !== currentSettings.reverseAirScroll) resetHands();
   currentSettings = s;
   headFsm.updateConfig({
     triggerDeg: s.headTiltTriggerDeg,
@@ -138,7 +189,16 @@ function applyConfigFromSettings(rawSettings) {
     cooldownMs: s.fingerCooldownMs,
     invertDirection: Boolean(s.fingerSwipeInvert)
   });
+  holdFsm.cooldownMs = s.headCooldownMs;
 
+  if (!s.laserPointerEnabled) {
+    hideLaserOnHost();
+  }
+  if (modelsReady && !sleepingByVisibility) {
+    camHint.textContent = s.laserPointerEnabled
+      ? '激光笔已开：移动瞄准 · 捏合点想法'
+      : '👌 看想法 · ✌️ 滚评论 · 🖐 关闭';
+  }
   if (s.cameraAutoSleep === false && sleepingByVisibility) {
     handleVisibilityUpdate(false);
   }
@@ -200,7 +260,9 @@ async function initVisionModels() {
     modelsReady = true;
     if (!sleepingByVisibility) {
       fsmBadge.textContent = '视觉就绪';
-      camHint.textContent = '歪头 / 伸食指左右滑均可翻页';
+      camHint.textContent = currentSettings.laserPointerEnabled
+        ? '激光笔已开：移动瞄准 · 捏合点想法'
+        : '👌 看想法 · ✌️ 滚评论 · 🖐 关闭';
     }
   } catch (err) {
     fsmBadge.textContent = '模型加载失败';
@@ -227,6 +289,16 @@ function drawOverlay() {
       overlayCtx.arc(px, py, 3, 0, Math.PI * 2);
       overlayCtx.fill();
     }
+  }
+
+  if (currentSettings.laserPointerEnabled && laserActive) {
+    const lx = laserX * w;
+    const ly = laserY * h;
+    overlayCtx.fillStyle = laserPinching ? '#10b981' : '#2dd4bf';
+    overlayCtx.beginPath();
+    overlayCtx.arc(lx, ly, 6, 0, Math.PI * 2);
+    overlayCtx.fill();
+    return;
   }
 
   if (currentSettings.fingerSwipeEnabled && lastFingerState.pointing) {
@@ -270,6 +342,28 @@ function updateBadge(headRes, isEcoIdle) {
     return;
   }
   if (!modelsReady) return;
+
+  if (currentSettings.laserPointerEnabled && laserActive) {
+    fsmBadge.textContent = laserPinching ? '🚀 激光捏合点击！' : '🚀 激光笔磁吸瞄准中';
+    return;
+  }
+
+  if (lastHoldState.gesture === HAND_GESTURES.TWO_FINGERS) {
+    fsmBadge.textContent = '双指上下拨动评论';
+    return;
+  }
+  if (lastHoldState.gesture === HAND_GESTURES.OPEN_PALM) {
+    fsmBadge.textContent = lastHoldState.locked ? '请松手' : '张掌保持 · 关闭想法';
+    return;
+  }
+  if (lastHoldState.gesture === HAND_GESTURES.OK_PINCH) {
+    fsmBadge.textContent = lastHoldState.locked ? '👌 已触发 · 松手重置' : '👌 保持捏合看想法...';
+    return;
+  }
+  if (lastHoldState.gesture === HAND_GESTURES.THUMBS_UP) {
+    fsmBadge.textContent = lastHoldState.locked ? '👍 已跟划 · 松手重置' : '👍 保持点赞跟划...';
+    return;
+  }
 
   if (lastFingerState.pointing) {
     fsmBadge.textContent = lastFingerState.locked ? '手指已翻页 · 冷却' : '识别到食指 · 可滑动';
@@ -315,24 +409,85 @@ function inferenceLoop() {
     if (mpTs <= lastMediaPipeTs) mpTs = lastMediaPipeTs + 1;
     lastMediaPipeTs = mpTs;
 
-    if (currentSettings.fingerSwipeEnabled && handLandmarker) {
+    const needHand =
+      currentSettings.fingerSwipeEnabled ||
+      currentSettings.pinchThoughtEnabled !== false ||
+      Boolean(currentSettings.laserPointerEnabled);
+
+    if (needHand && handLandmarker) {
       try {
         const handRes = handLandmarker.detectForVideo(camVideo, mpTs);
         const landmarks = handRes?.landmarks?.[0] || null;
         if (landmarks) {
           boostUntilMs = wallNow + 3500;
         }
-        const swipeRes = fingerFsm.feedHand(landmarks, wallNow);
-        lastFingerState = swipeRes;
-        if (swipeRes.command) {
-          const src = swipeRes.direction === 'left' ? '食指左滑' : '食指右滑';
-          sendPageCommand(swipeRes.command, src);
+
+        if (currentSettings.laserPointerEnabled) {
+          lastFingerState = { pointing: false, locked: false, trail: [] };
+          lastHoldState = { gesture: HAND_GESTURES.NONE, holding: false, locked: false };
+          if (landmarks) {
+            const special = detectHandSpecialGesture(landmarks);
+            laserX = laserActive ? laserX * 0.60 + special.cursorX * 0.40 : special.cursorX;
+            laserY = laserActive ? laserY * 0.60 + special.cursorY * 0.40 : special.cursorY;
+            laserPinching = Boolean(special.pinching);
+            laserActive = true;
+            notifyHost('LASER_CURSOR', {
+              visible: true,
+              x: laserX,
+              y: laserY,
+              pinching: laserPinching
+            });
+          } else {
+            hideLaserOnHost();
+          }
+        } else {
+          hideLaserOnHost();
+          const special = landmarks
+            ? detectHandSpecialGesture(landmarks)
+            : { gesture: HAND_GESTURES.NONE, pinching: false };
+
+          if (currentSettings.pinchThoughtEnabled !== false) {
+            const holdRes = holdFsm.feed(special.gesture, wallNow);
+            const twoFingers = special.gesture === HAND_GESTURES.TWO_FINGERS;
+            lastHoldState = twoFingers ? special : holdRes;
+            if (special.gesture !== HAND_GESTURES.NONE) handBusyUntil = wallNow + 300;
+            const scroll = scrollFsm.feed(special, wallNow, currentSettings.reverseAirScroll);
+            if (scroll) {
+              sendPageCommand(scroll, '双指拨动');
+            } else if (holdRes.command === COMMANDS.CLOSE_THOUGHTS) {
+              sendPageCommand(COMMANDS.CLOSE_THOUGHTS, '张掌关闭');
+            } else if (holdRes.command === COMMANDS.CYCLE_THOUGHTS) {
+              sendPageCommand(COMMANDS.CYCLE_THOUGHTS, '👌 隔空看想法');
+            } else if (holdRes.command === COMMANDS.MARK_UNDERLINE) {
+              sendPageCommand(COMMANDS.MARK_UNDERLINE, '👍 隔空跟划');
+            }
+          } else {
+            lastHoldState = { gesture: HAND_GESTURES.NONE, holding: false, locked: false };
+          }
+
+          if (
+            currentSettings.fingerSwipeEnabled &&
+            special.gesture === HAND_GESTURES.NONE &&
+            wallNow >= handBusyUntil
+          ) {
+            const swipeRes = fingerFsm.feedHand(landmarks, wallNow);
+            lastFingerState = swipeRes;
+            if (swipeRes.command) {
+              const src = swipeRes.direction === 'left' ? '食指左滑' : '食指右滑';
+              sendPageCommand(swipeRes.command, src);
+            }
+          } else {
+            fingerFsm.reset();
+            lastFingerState = { pointing: false, locked: false, trail: [] };
+          }
         }
       } catch {
         // Keep inference loop resilient
       }
     } else {
+      hideLaserOnHost();
       lastFingerState = { pointing: false, locked: false, trail: [] };
+      lastHoldState = { gesture: HAND_GESTURES.NONE, holding: false, locked: false };
     }
 
     let latestHeadRes = null;
@@ -360,7 +515,7 @@ function inferenceLoop() {
               if (Math.abs(latestHeadRes.deltaDeg || 0) >= headFsm.triggerDeg * 0.55) {
                 boostUntilMs = wallNow + 3500;
               }
-              if (latestHeadRes.command) {
+              if (latestHeadRes.command && wallNow >= handBusyUntil && !lastFingerState.pointing) {
                 const src = latestHeadRes.command === COMMANDS.NEXT_PAGE ? '向右歪头' : '向左歪头';
                 sendPageCommand(latestHeadRes.command, src);
               }

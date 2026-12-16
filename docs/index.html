@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>WeRead 无线遥控器</title>
+  <link rel="icon" href="data:," />
   <style>
     :root {
       --bg: #000000;
@@ -32,8 +33,11 @@
     .layout {
       display: flex;
       flex-direction: column;
+      padding: 10px 12px max(14px, env(safe-area-inset-bottom));
+      max-width: 680px;
+      margin: auto;
+      height: 100%;
       height: 100dvh;
-      padding: 10px 12px 16px;
       gap: 10px;
     }
     .topbar {
@@ -41,8 +45,9 @@
       align-items: center;
       justify-content: space-between;
       font-size: 12px;
-      color: var(--muted);
-      padding: 4px 4px;
+      color: #98a9bb;
+      gap: 10px;
+      padding: 4px;
     }
     .status-group {
       display: flex;
@@ -71,10 +76,10 @@
     }
     .shake-btn {
       background: #090d16;
-      color: var(--muted);
+      color: #9badbd;
       border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 5px 10px;
+      padding: 8px 12px;
       font-size: 11px;
       flex-shrink: 0;
     }
@@ -97,7 +102,7 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      color: #64748b;
+      color: #9aacbd;
       transition: background 90ms ease, border-color 90ms ease;
     }
     .zone-prev {
@@ -120,6 +125,107 @@
       font-size: 11px;
       opacity: 0.7;
     }
+    .thought-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .thought-btn {
+      background: #050a14;
+      color: #bdccda;
+      min-height: 48px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 4px;
+      font-size: 14px;
+      font-weight: 600;
+      transition: background 90ms ease, color 90ms ease, border-color 90ms ease;
+    }
+    .thought-btn.flash {
+      background: rgba(45, 212, 191, 0.14);
+      border-color: rgba(45, 212, 191, 0.55);
+      color: var(--accent);
+    }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    [hidden] { display: none !important; }
+    #feedback { position: fixed; left: 50%; top: 16%; transform: translateX(-50%); background: #204944; padding: 10px 16px; border-radius: 18px; color: white; font-size: 13px; white-space: nowrap; pointer-events: none; }
+
+    .mode-switch {
+      display: flex;
+      padding: 4px;
+      border-radius: 14px;
+      background: #10171e;
+      gap: 4px;
+    }
+    .mode-switch button {
+      flex: 1;
+      background: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 0;
+      font-size: 14px;
+      color: #a0b1bf;
+      font-weight: 600;
+    }
+    .mode-switch [aria-pressed="true"] { background: #16423f; color: #83f6df; }
+    .pad, .trackpad {
+      min-height: 0;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+    }
+
+    .trackpad {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      border: 1px solid #20423e;
+      border-radius: 22px;
+      background: radial-gradient(#1c3537 1px, transparent 1.3px) center / 19px 19px, #060e13;
+      display: grid;
+      place-items: center;
+      text-align: center;
+    }
+    .trackpad.dragging { border-color: var(--accent); }
+    #touchPoint {
+      width: 46px;
+      height: 46px;
+      border: 1px solid #71edd3;
+      border-radius: 50%;
+      background: #2dd4bf35;
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .guide {
+      background: radial-gradient(ellipse closest-side, #060e13 75%, transparent);
+      padding: 28px;
+      color: #92aaba;
+      font-size: 13px;
+      line-height: 1.9;
+      pointer-events: none;
+    }
+    .guide strong { display: block; font-size: 17px; color: #cce8e6; margin: 8px 0 5px; }
+    .guide svg { color: #59dcca; }
+
+    .thought-btn:active, .zone:active { background: #133735; }
+    .thought-btn[data-command="TOGGLE_THOUGHTS"] { color: #76edd9; background: #102927; }
+    .thought-btn[data-command="CLOSE_THOUGHTS"] { color: #ffd6b1; }
+
+    .thought-bar button:last-child { grid-column: span 2; }
+    @media (max-width: 360px) {
+      .thought-bar { gap: 5px; }
+      .thought-btn { font-size: 12px; padding-inline: 2px; }
+    }
+    @media (max-height: 560px) {
+      .layout { gap: 5px; padding-block: 4px; }
+      .thought-btn, .mode-switch button { min-height: 36px; padding-block: 5px; }
+      .guide { padding: 4px; line-height: 1.5; }
+      .guide svg, .zone-sub { display: none; }
+      .guide strong { font-size: 14px; margin: 0; }
+      .zone-title { font-size: 14px; }
+    }
   </style>
 </head>
 <body>
@@ -127,21 +233,50 @@
     <header class="topbar">
       <div class="status-group">
         <span id="wsDot" class="dot"></span>
-        <span id="statusText">连接中...</span>
+        <span id="statusText" role="status">连接中…</span>
       </div>
       <button id="shakeToggle" class="shake-btn" type="button">摇一摇翻页：关</button>
     </header>
+    <nav class="mode-switch" aria-label="操作模式">
+      <button id="readMode" type="button" aria-pressed="true">翻页</button>
+      <button id="padMode" type="button" aria-pressed="false">触控板</button>
+    </nav>
 
     <main id="pad" class="pad">
       <button id="prevZone" class="zone zone-prev" type="button">
         <span class="zone-title">← 上一页</span>
-        <span class="zone-sub">点击上半区 或 向右滑动</span>
+        <span class="zone-sub">轻点或向右滑</span>
       </button>
       <button id="nextZone" class="zone zone-next" type="button">
         <span class="zone-title">下一页 →</span>
-        <span class="zone-sub">点击下半区 或 向左滑动</span>
+        <span class="zone-sub">轻点或向左滑</span>
       </button>
     </main>
+
+    <section id="trackpad" class="trackpad" aria-label="微信读书划线触控板" hidden>
+      <div class="guide">
+        <svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 17V9q0-4 4-4h8 M31 5h8q4 0 4 4v8 M5 31v8q0 4 4 4h8 M31 43h8q4 0 4-4v-8"/>
+          <path d="m16 14 18 10-8 2 4 8-4 2-4-8-5 6Z" fill="#163a39"/>
+        </svg>
+        <strong>滑动选句，轻点看想法</strong>
+        上滑看更多评论，下滑往回看<br>
+        双指轻点关闭想法
+      </div>
+      <span id="touchPoint" hidden></span>
+    </section>
+    <footer class="thought-bar" aria-label="微信读书热门划线与想法">
+      <button class="thought-btn" data-command="PREV_UNDERLINE">上一句</button>
+      <button class="thought-btn" data-command="TOGGLE_THOUGHTS">看想法</button>
+      <button class="thought-btn" data-command="NEXT_UNDERLINE">下一句</button>
+      <button class="thought-btn" data-command="CLOSE_THOUGHTS">关闭想法</button>
+      <button class="thought-btn" data-command="PREV_PAGE" hidden>← 上一页</button>
+      <button class="thought-btn" data-command="NEXT_PAGE" hidden>下一页 →</button>
+      <button class="thought-btn" data-command="SCROLL_THOUGHTS_UP">↑ 往回看</button>
+      <button class="thought-btn" data-command="SCROLL_THOUGHTS_DOWN">↓ 看更多</button>
+      <button class="thought-btn" data-command="MARK_UNDERLINE">我也划</button>
+    </footer>
+    <output id="feedback" hidden></output>
   </div>
 
   <script>
@@ -152,6 +287,12 @@
       const statusText = document.getElementById('statusText');
       const prevZone = document.getElementById('prevZone');
       const nextZone = document.getElementById('nextZone');
+      const readMode = document.getElementById('readMode');
+      const padMode = document.getElementById('padMode');
+      const trackpad = document.getElementById('trackpad');
+      const pageKeys = document.querySelectorAll('footer [data-command$="_PAGE"]');
+      const scrollKeys = document.querySelectorAll('footer [data-command^="SCROLL_"]');
+      const touchPoint = document.getElementById('touchPoint');
       const shakeToggle = document.getElementById('shakeToggle');
       const pad = document.getElementById('pad');
 
@@ -161,6 +302,7 @@
       }
 
       const forcedMode = params.get('mode');
+      const demo = forcedMode === 'demo' && !roomId && window.parent !== window;
       const isLanHost =
         forcedMode === 'lan' ||
         (forcedMode !== 'cloud' && location.protocol === 'http:' && location.port === '8787');
@@ -175,8 +317,6 @@
       let wakeLock = null;
       let shakeEnabled = false;
       let lastShakeAt = 0;
-      let touchStartX = 0;
-      let touchStartY = 0;
       let suppressClickUntil = 0;
 
       // Embedded lightweight MQTT v3.1.1 over WSS client for serverless GitHub Pages
@@ -272,6 +412,34 @@
       }
 
       let activeTransport = null;
+      let seq = 0;
+      let lastReply = 0;
+      let feedbackTimer;
+      const feedback = document.getElementById('feedback');
+      function showNote(text) {
+        clearTimeout(feedbackTimer);
+        feedback.textContent = text;
+        feedback.hidden = false;
+        feedbackTimer = setTimeout(() => feedback.hidden = true, 1500);
+      }
+      function receiveResult(msg) {
+        if (msg.clientId !== clientId || msg.seq <= lastReply) return;
+        lastReply = msg.seq;
+        const open = msg.reviewsOpen;
+        trackpad.querySelector('strong').textContent = open ? '正在浏览想法' : '滑动选句，轻点看想法';
+        prevZone.querySelector('.zone-title').textContent = open ? '↑ 往回看' : '← 上一页';
+        nextZone.querySelector('.zone-title').textContent = open ? '↓ 看更多' : '下一页 →';
+        pageKeys[0].textContent = open ? '↑ 往回看' : '← 上一页';
+        pageKeys[1].textContent = open ? '↓ 看更多' : '下一页 →';
+        const hints = {
+          close_failed: '想法仍然打开，请点电脑上的关闭键',
+          panel_closed: '想法区未打开', no_target: '移到划线附近，或点「下一句」',
+          no_underlines: '本页没有可选划线', no_scroll_area: '暂无更多评论',
+          not_weread: '请在电脑上打开微信读书', unavailable: '未连接阅读页',
+          input_focused: '请先退出文字输入', scroll_boundary: '已到评论边界'
+        };
+        if (hints[msg.issue]) showNote(hints[msg.issue]);
+      }
 
       function startLanTransport() {
         const effectiveRoom = roomId || 'weread';
@@ -286,6 +454,7 @@
           ws.addEventListener('message', (event) => {
             try {
               const msg = JSON.parse(event.data);
+              if (msg.type === 'REMOTE_RESULT') receiveResult(msg);
               if (msg.type === 'ROOM_STATE') {
                 wsDot.className = msg.hostConnected ? 'dot ok' : 'dot wait';
                 statusText.textContent = msg.hostConnected
@@ -304,9 +473,9 @@
         return {
           isConnected: () => ws && ws.readyState === WebSocket.OPEN,
           reconnect: () => { if (!ws || ws.readyState > 1) connect(); },
-          sendCommand: (command, source) => {
+          sendCommand: (command, source, motion) => {
             if (ws && ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: 'COMMAND', command, source }));
+              ws.send(JSON.stringify({ type: 'COMMAND', command, source, motion, clientId, seq: ++seq }));
             }
           }
         };
@@ -375,6 +544,7 @@
               } else if (pkt.type === 'PUBLISH') {
                 try {
                   const data = JSON.parse(pkt.message);
+                  if (data.type === 'REMOTE_RESULT') receiveResult(data);
                   if (data.type === 'HOST_ONLINE') {
                     hostOnline = true;
                     if (connected) {
@@ -403,18 +573,37 @@
         return {
           isConnected: () => connected && ws && ws.readyState === 1,
           reconnect: () => { if (!ws || ws.readyState > 1) connect(); },
-          sendCommand: (command, source) => {
+          sendCommand: (command, source, motion) => {
             if (connected && ws && ws.readyState === 1) {
-              ws.send(mqttPubPkt(cmdTopic, { type: 'COMMAND', command, source, clientId }));
+              ws.send(mqttPubPkt(cmdTopic, { type: 'COMMAND', command, source, motion, clientId, seq: ++seq }));
             }
           }
         };
       }
 
-      activeTransport = isLanHost ? startLanTransport() : startCloudTransport();
+      // The public demo uses this same UI with a local sample reader. No broker or room.
+      if (demo) {
+        shakeToggle.hidden = true;
+        statusText.textContent = '演示遥控器 · 试试下方按钮';
+        wsDot.className = 'dot ok';
+        activeTransport = {
+          isConnected: () => true,
+          reconnect() {},
+          sendCommand(command, source, motion) {
+            window.parent.postMessage({ type: 'DEMO_COMMAND', command, motion, seq: ++seq }, location.origin);
+          }
+        };
+        window.addEventListener('message', e => {
+          if (e.origin === location.origin && e.source === window.parent && e.data?.type === 'DEMO_RESULT') {
+            receiveResult({ ...e.data, clientId });
+          }
+        });
+      } else {
+        activeTransport = isLanHost ? startLanTransport() : startCloudTransport();
+      }
 
       async function requestWakeLock() {
-        if (!('wakeLock' in navigator) || wakeLock) return;
+        if (demo || !('wakeLock' in navigator) || wakeLock) return;
         try {
           wakeLock = await navigator.wakeLock.request('screen');
           wakeLock.addEventListener('release', () => { wakeLock = null; });
@@ -435,6 +624,7 @@
 
       function sendCommand(command, source, zoneEl) {
         requestWakeLock();
+        if (!activeTransport.isConnected()) return showNote('未连接，请检查电脑端遥控状态');
         if (navigator.vibrate) navigator.vibrate(12);
         if (zoneEl) flashZone(zoneEl);
         activeTransport.sendCommand(command, source);
@@ -450,28 +640,118 @@
         sendCommand('NEXT_PAGE', '手机点按', nextZone);
       });
 
-      pad.addEventListener('touchstart', (e) => {
-        const t = e.changedTouches[0];
-        touchStartX = t.clientX;
-        touchStartY = t.clientY;
-      }, { passive: true });
+      for (const button of document.querySelectorAll('[data-command]')) {
+        button.addEventListener('click', () =>
+          sendCommand(button.dataset.command, '手机' + button.textContent, button));
+      }
 
+      // Preserve blind taps, suppress the synthetic click after any drag or multi-touch.
+      let blind = null;
+      pad.addEventListener('touchstart', (e) => {
+        blind = e.touches.length === 1 ? e.touches[0] : null;
+        if (!blind) suppressClickUntil = Date.now() + 450;
+      }, { passive: true });
+      pad.addEventListener('touchcancel', () => { blind = null; });
       pad.addEventListener('touchend', (e) => {
+        const start = blind;
+        blind = null;
+        if (!start) {
+          suppressClickUntil = Date.now() + 450;
+          return;
+        }
         const t = e.changedTouches[0];
-        const dx = t.clientX - touchStartX;
-        const dy = t.clientY - touchStartY;
+        const dx = t.clientX - start.clientX;
+        const dy = t.clientY - start.clientY;
+        if (Math.hypot(dx, dy) > 10) suppressClickUntil = Date.now() + 350;
         if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-          suppressClickUntil = Date.now() + 300;
-          if (dx < 0) {
-            sendCommand('NEXT_PAGE', '手机左滑', nextZone);
-          } else {
-            sendCommand('PREV_PAGE', '手机右滑', prevZone);
-          }
+          sendCommand(dx < 0 ? 'NEXT_PAGE' : 'PREV_PAGE', '手机横滑', dx < 0 ? nextZone : prevZone);
         }
       }, { passive: true });
 
+      const fingers = new Map();
+      let contact = null;
+      let lastMove = 0;
+      function resetPad() {
+        fingers.clear();
+        contact = null;
+        touchPoint.hidden = true;
+        trackpad.classList.remove('dragging');
+      }
+
+      function selectMode(usePad) {
+        if (!usePad && !trackpad.hidden) activeTransport.sendCommand('PAD_HIDE', '退出触控板');
+        resetPad();
+        pad.hidden = usePad;
+        trackpad.hidden = !usePad;
+        pageKeys.forEach(key => key.hidden = !usePad);
+        scrollKeys.forEach(key => key.hidden = usePad);
+        readMode.setAttribute('aria-pressed', String(!usePad));
+        padMode.setAttribute('aria-pressed', String(usePad));
+        if (demo) return;
+        try { localStorage.setItem('weread-mode', usePad ? 'pad' : 'read'); } catch {}
+      }
+      readMode.onclick = () => selectMode(false);
+      padMode.onclick = () => selectMode(true);
+      if (demo) selectMode(true);
+      else { try { selectMode(localStorage.getItem('weread-mode') === 'pad'); } catch {} }
+
+      function movePad(e, flush = false) {
+        const finger = fingers.get(e.pointerId);
+        if (!finger || !contact) return;
+        const x = e.clientX, y = e.clientY;
+        if (Math.hypot(x - finger.x, y - finger.y) > 7) contact.drag = true;
+        if (contact.multi || !contact.drag) return;
+        const rect = trackpad.getBoundingClientRect();
+        touchPoint.style.left = (x - rect.left) + 'px';
+        touchPoint.style.top = (y - rect.top) + 'px';
+        touchPoint.hidden = false;
+        const now = performance.now();
+        if (!flush && now - lastMove < 40) return;
+        const dx = (x - contact.x) / rect.width;
+        const dy = (y - contact.y) / rect.height;
+        if (dx || dy) {
+          activeTransport.sendCommand('PAD_MOVE', '手机触控板', { dx, dy, first: !contact.sent });
+          contact.sent = true;
+          contact.x = x;
+          contact.y = y;
+          lastMove = now;
+        }
+      }
+      trackpad.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        trackpad.setPointerCapture(e.pointerId);
+        requestWakeLock();
+        const point = { x: e.clientX, y: e.clientY };
+        fingers.set(e.pointerId, point);
+        if (!contact) {
+          contact = { ...point, time: performance.now(), multi: false, drag: false };
+          trackpad.classList.add('dragging');
+        } else {
+          if (contact.multi) contact.drag = true;
+          contact.multi = true;
+        }
+      });
+      trackpad.addEventListener('pointermove', e => movePad(e));
+      trackpad.addEventListener('pointerup', (e) => {
+        if (!contact || !fingers.has(e.pointerId)) return;
+        movePad(e, true);
+        fingers.delete(e.pointerId);
+        if (fingers.size) return;
+        if (!contact.drag && performance.now() - contact.time < 330) {
+          sendCommand(contact.multi ? 'CLOSE_THOUGHTS' : 'PAD_TAP', '手机轻点', null);
+        }
+        resetPad();
+      });
+      trackpad.addEventListener('pointercancel', resetPad);
+      trackpad.addEventListener('lostpointercapture', (e) => {
+        if (fingers.has(e.pointerId)) resetPad();
+      });
+      trackpad.addEventListener('contextmenu', e => e.preventDefault());
+      window.addEventListener('blur', resetPad);
+      document.addEventListener('visibilitychange', resetPad);
+
       function onDeviceMotion(event) {
-        if (!shakeEnabled) return;
+        if (!shakeEnabled || contact) return;
         const acc = event.accelerationIncludingGravity || event.acceleration;
         if (!acc) return;
         const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);

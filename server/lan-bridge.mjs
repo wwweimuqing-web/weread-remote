@@ -162,10 +162,23 @@ export async function createBridgeServer(options = {}) {
           return;
         }
 
+        if (role === 'host' && msg.type === 'REMOTE_RESULT') {
+          for (const remote of room.remotes) {
+            if (remote.readyState === WebSocket.OPEN && remote.clientId === msg.clientId) {
+              remote.send(JSON.stringify(msg));
+            }
+          }
+          return;
+        }
+
         if (role === 'remote' && msg.type === 'COMMAND' && msg.command) {
+          ws.clientId = msg.clientId;
           const outbound = JSON.stringify({
+            clientId: msg.clientId,
+            seq: msg.seq,
             type: 'COMMAND',
             command: msg.command,
+            motion: msg.motion,
             source: msg.source || '手机遥控',
             ts: Date.now()
           });

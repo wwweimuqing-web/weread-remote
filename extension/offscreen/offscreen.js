@@ -1,4 +1,5 @@
 import {
+  COMMANDS,
   DEFAULT_SETTINGS,
   MSG_TYPES
 } from '../shared/protocol.js';
@@ -42,12 +43,25 @@ function createSilentLoopBlobUrl(durationSec = 8) {
   return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
 }
 
-function dispatchToWeRead(command, source) {
-  chrome.runtime.sendMessage({
+function dispatchToWeRead(command, source, motion) {
+  return chrome.runtime.sendMessage({
     type: MSG_TYPES.DISPATCH_COMMAND,
     command,
+    motion,
     source
   }).catch(() => {});
+}
+
+// Send only interaction state back to the remote, never the tab URL or text.
+async function handleRemoteCommand(msg, reply) {
+  const result = await dispatchToWeRead(msg.command, msg.source || '手机遥控', msg.motion);
+  if (!msg.clientId || !result) return;
+  if (msg.command === COMMANDS.PAD_MOVE && !msg.motion?.first) return;
+  reply({
+    type: 'REMOTE_RESULT', clientId: msg.clientId, seq: msg.seq,
+    reviewsOpen: Boolean(result.reviewsOpen),
+    issue: result.ok ? '' : result.reason || result.skipped || 'unavailable'
+  });
 }
 
 class MediaSessionKeepAlive {
@@ -206,7 +220,9 @@ class LanWebSocketTransport extends TransportAdapter {
       try {
         const msg = JSON.parse(event.data);
         if (msg.type === 'COMMAND' && msg.command) {
-          dispatchToWeRead(msg.command, msg.source || '手机遥控');
+          handleRemoteCommand(msg, result => {
+            if (this.ws === socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(result));
+          });
         } else if (msg.type === 'ROOM_STATE') {
           this.onStatusChange({
             lanConnected: true,
@@ -338,10 +354,11 @@ class CloudMqttTransport extends TransportAdapter {
         if (!msg || typeof msg !== 'object') return;
         const cid = msg.clientId || 'mobile';
         this.remotes.set(cid, Date.now());
-        this._pruneAndEmitCount();
+        if (msg.command !== COMMANDS.PAD_MOVE) this._pruneAndEmitCount();
 
         if (msg.type === 'COMMAND' && msg.command) {
-          dispatchToWeRead(msg.command, msg.source || '手机云端遥控');
+          const client = this.client;
+          handleRemoteCommand(msg, result => client?.publish(hostTopic, result));
         }
       }
     });

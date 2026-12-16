@@ -3,6 +3,17 @@ export const COMMANDS = Object.freeze({
   PREV_PAGE: 'PREV_PAGE',
   SCROLL_DOWN: 'SCROLL_DOWN',
   SCROLL_UP: 'SCROLL_UP',
+  NEXT_UNDERLINE: 'NEXT_UNDERLINE',
+  PREV_UNDERLINE: 'PREV_UNDERLINE',
+  TOGGLE_THOUGHTS: 'TOGGLE_THOUGHTS',
+  CLOSE_THOUGHTS: 'CLOSE_THOUGHTS',
+  PAD_MOVE: 'PAD_MOVE',
+  PAD_TAP: 'PAD_TAP',
+  PAD_HIDE: 'PAD_HIDE',
+  CYCLE_THOUGHTS: 'CYCLE_THOUGHTS',
+  SCROLL_THOUGHTS_DOWN: 'SCROLL_THOUGHTS_DOWN',
+  SCROLL_THOUGHTS_UP: 'SCROLL_THOUGHTS_UP',
+  MARK_UNDERLINE: 'MARK_UNDERLINE',
   PING: 'PING'
 });
 
@@ -99,7 +110,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   fingerSwipeEnabled: true,
   fingerSwipeInvert: false,
   fingerSwipeDistance: 0.16,
-  fingerCooldownMs: 850
+  fingerCooldownMs: 850,
+  pinchThoughtEnabled: true,
+  reverseAirScroll: false,
+  laserPointerEnabled: false
 });
 
 export const DEFAULT_RUNTIME_STATUS = Object.freeze({

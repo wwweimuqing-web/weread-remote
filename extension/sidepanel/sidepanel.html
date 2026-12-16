@@ -41,8 +41,27 @@
     <section class="card">
       <div class="card-head">
         <div>
+          <h2>微信读书 · 热门划线与想法</h2>
+          <p class="desc">想法打开时，翻页键只滚评论。关闭后继续读书。</p>
+        </div>
+      </div>
+      <div class="thought-grid">
+        <button data-command="PREV_UNDERLINE" class="btn btn-secondary" type="button">上一句</button>
+        <button data-command="TOGGLE_THOUGHTS" class="btn btn-primary" type="button">看想法</button>
+        <button data-command="NEXT_UNDERLINE" class="btn btn-secondary" type="button">下一句</button>
+        <button data-command="CLOSE_THOUGHTS" class="btn btn-secondary" type="button">关闭想法</button>
+        <button data-command="SCROLL_THOUGHTS_UP" class="btn btn-secondary" type="button">↑ 往回看</button>
+        <button data-command="SCROLL_THOUGHTS_DOWN" class="btn btn-secondary" type="button">↓ 看更多</button>
+        <button data-command="MARK_UNDERLINE" class="btn btn-secondary" type="button">我也划</button>
+      </div>
+      <p class="hint-sm">👌 看想法或换句 · ✌️ 上下拨评论 · 🖐 张掌半秒关闭 · 👍 跟划</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
           <h2>1. 手机扫码无线遥控</h2>
-          <p class="desc">扫码即连，关闭侧边栏依然后台常驻</p>
+          <p class="desc">扫码后选「触控板」，滑动选句，轻点看想法。</p>
         </div>
         <label class="switch">
           <input id="lanEnabled" type="checkbox" />
@@ -131,6 +150,18 @@
       <label class="checkbox-row">
         <input id="fingerSwipeEnabled" type="checkbox" />
         <span>食指隔空滑页（伸出食指左右轻拨）</span>
+      </label>
+      <label class="checkbox-row">
+        <input id="pinchThoughtEnabled" type="checkbox" />
+        <span>想法手势（捏合、双指、张掌、点赞）</span>
+      </label>
+      <label class="checkbox-row">
+        <input id="reverseAirScroll" type="checkbox" />
+        <span>反转双指方向（默认下拨看更多，勾选后上拨看更多）</span>
+      </label>
+      <label class="checkbox-row">
+        <input id="laserPointerEnabled" type="checkbox" />
+        <span>激光笔模式（替代食指翻页和想法手势）</span>
       </label>
       <div class="row-inline">
         <label class="field-label" for="fingerSwipeInvertSelect">滑页方向</label>
